@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>多奇數位 2026 尾牙抽獎</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background: radial-gradient(ellipse at center, #1a0a2e 0%, #0d0015 100%);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* 背景星星閃爍 */
+    .bg-stars {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .bg-stars span {
+      position: absolute;
+      border-radius: 50%;
+      background: #fff;
+      animation: twinkle var(--dur) ease-in-out infinite alternate;
+    }
+    @keyframes twinkle {
+      0% { opacity: 0.2; transform: scale(0.8); }
+      100% { opacity: 1; transform: scale(1.2); }
+    }
+
+    /* 數字跳動動畫 */
+    #display-number {
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 0 40px rgba(255, 215, 0, 0.6), 0 0 80px rgba(255, 215, 0, 0.3);
+      transition: transform 0.1s;
+    }
+    #display-number.pop {
+      animation: popIn 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+    @keyframes popIn {
+      0% { transform: scale(1); }
+      40% { transform: scale(1.5); }
+      70% { transform: scale(0.9); }
+      100% { transform: scale(1.2); }
+    }
+
+    /* 按鈕光暈 */
+    .btn-glow {
+      box-shadow: 0 0 20px rgba(255, 215, 0, 0.4), 0 0 60px rgba(255, 215, 0, 0.1);
+      transition: all 0.3s;
+    }
+    .btn-glow:hover:not(:disabled) {
+      box-shadow: 0 0 30px rgba(255, 215, 0, 0.6), 0 0 80px rgba(255, 215, 0, 0.2);
+      transform: scale(1.05);
+    }
+    .btn-glow:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* 粒子容器 */
+    .particle {
+      position: fixed;
+      pointer-events: none;
+      z-index: 50;
+      font-size: 1.5rem;
+      animation: particleFly var(--fly-dur) ease-out forwards;
+    }
+    @keyframes particleFly {
+      0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scale(0.2);
+      }
+    }
+
+    /* 已抽號碼卡片 */
+    .drawn-card {
+      animation: cardIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+    @keyframes cardIn {
+      0% { opacity: 0; transform: scale(0) rotate(-10deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+
+    /* 輸入框樣式 */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] { -moz-appearance: textfield; }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-start text-white font-sans relative">
+
+  <!-- 背景星星 -->
+  <div class="bg-stars" id="bg-stars"></div>
+
+  <!-- 主要內容 -->
+  <div class="relative z-10 w-full max-w-2xl mx-auto px-4 py-8 flex flex-col items-center gap-6">
+
+    <!-- 標題 -->
+    <h1 class="text-5xl md:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-amber-400 to-yellow-500 drop-shadow-lg tracking-wider">
+      🎉 尾牙抽獎 🎉
+    </h1>
+    <p class="text-amber-200/70 text-lg">Duotify 2026 Year-End Party</p>
+
+    <!-- 號碼範圍輸入 -->
+    <div class="flex items-center gap-4 bg-white/5 backdrop-blur-sm rounded-2xl px-6 py-4 border border-white/10">
+      <label class="text-amber-200 text-sm font-medium whitespace-nowrap">號碼範圍</label>
+      <input type="number" id="start-num" value="2" min="1"
+        class="w-20 text-center bg-white/10 border border-amber-400/30 rounded-lg px-3 py-2 text-xl text-white focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/50">
+      <span class="text-amber-300 text-xl font-bold">～</span>
+      <input type="number" id="end-num" value="49" min="1"
+        class="w-20 text-center bg-white/10 border border-amber-400/30 rounded-lg px-3 py-2 text-xl text-white focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/50">
+      <span class="text-amber-200/50 text-sm" id="remaining-count"></span>
+    </div>
+
+    <!-- 數字顯示區 -->
+    <div class="w-full flex items-center justify-center py-12">
+      <div id="display-number" class="text-9xl md:text-[12rem] font-black text-amber-400 select-none">
+        ?
+      </div>
+    </div>
+
+    <!-- 抽獎按鈕 -->
+    <button id="draw-btn" onclick="startDraw()"
+      class="btn-glow bg-gradient-to-r from-amber-500 to-yellow-500 text-gray-900 font-bold text-2xl px-12 py-4 rounded-full uppercase tracking-widest">
+      🎰 開始抽獎
+    </button>
+
+    <!-- 錯誤訊息 -->
+    <div id="error-msg" class="text-red-400 text-sm h-6"></div>
+
+    <!-- 已抽號碼紀錄 -->
+    <div class="w-full mt-4">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-amber-300/80 text-lg font-semibold">📋 已抽出號碼</h2>
+        <button onclick="resetAll()" class="text-xs text-amber-200/40 hover:text-amber-200/80 transition-colors border border-amber-200/20 rounded px-3 py-1">
+          重置
+        </button>
+      </div>
+      <div id="drawn-list" class="flex flex-wrap gap-3 min-h-[3rem] bg-white/5 rounded-xl p-4 border border-white/5">
+        <span class="text-white/20 text-sm" id="empty-hint">尚未抽出任何號碼</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== 狀態管理 =====
+    const state = {
+      drawnNumbers: [],
+      isDrawing: false,
+    };
+
+    // ===== DOM 元素 =====
+    const displayEl = document.getElementById('display-number');
+    const drawBtn = document.getElementById('draw-btn');
+    const startInput = document.getElementById('start-num');
+    const endInput = document.getElementById('end-num');
+    const drawnListEl = document.getElementById('drawn-list');
+    const errorMsgEl = document.getElementById('error-msg');
+    const remainingEl = document.getElementById('remaining-count');
+    const emptyHintEl = document.getElementById('empty-hint');
+
+    // ===== 初始化背景星星 =====
+    (function initBgStars() {
+      const container = document.getElementById('bg-stars');
+      for (let i = 0; i < 60; i++) {
+        const star = document.createElement('span');
+        const size = Math.random() * 3 + 1;
+        star.style.width = size + 'px';
+        star.style.height = size + 'px';
+        star.style.left = Math.random() * 100 + '%';
+        star.style.top = Math.random() * 100 + '%';
+        star.style.setProperty('--dur', (Math.random() * 3 + 1) + 's');
+        star.style.animationDelay = Math.random() * 3 + 's';
+        container.appendChild(star);
+      }
+    })();
+
+    // ===== 更新剩餘數量 =====
+    function updateRemaining() {
+      const start = parseInt(startInput.value);
+      const end = parseInt(endInput.value);
+      if (!isNaN(start) && !isNaN(end) && start <= end) {
+        const total = end - start + 1;
+        const drawn = state.drawnNumbers.filter(n => n >= start && n <= end).length;
+        remainingEl.textContent = `（剩餘 ${total - drawn}/${total}）`;
+      } else {
+        remainingEl.textContent = '';
+      }
+    }
+
+    startInput.addEventListener('input', updateRemaining);
+    endInput.addEventListener('input', updateRemaining);
+    updateRemaining();
+
+    // ===== 輸入驗證 =====
+    function validate() {
+      const start = parseInt(startInput.value);
+      const end = parseInt(endInput.value);
+
+      if (isNaN(start) || isNaN(end)) {
+        return { ok: false, msg: '請輸入有效的號碼' };
+      }
+      if (start < 1 || end < 1) {
+        return { ok: false, msg: '號碼必須為正整數' };
+      }
+      if (start > end) {
+        return { ok: false, msg: '起始號碼不可大於結束號碼' };
+      }
+
+      // 計算可用號碼
+      const available = [];
+      for (let i = start; i <= end; i++) {
+        if (!state.drawnNumbers.includes(i)) {
+          available.push(i);
+        }
+      }
+
+      if (available.length === 0) {
+        return { ok: false, msg: '此範圍內的號碼已全部抽完！' };
+      }
+
+      return { ok: true, start, end, available };
+    }
+
+    // ===== 抽獎核心 =====
+    function startDraw() {
+      if (state.isDrawing) return;
+
+      const result = validate();
+      errorMsgEl.textContent = result.ok ? '' : result.msg;
+      if (!result.ok) return;
+
+      state.isDrawing = true;
+      drawBtn.disabled = true;
+      displayEl.classList.remove('pop');
+
+      // 從可用號碼中隨機選取
+      const winnerIdx = Math.floor(Math.random() * result.available.length);
+      const winner = result.available[winnerIdx];
+
+      // 開始數字跳動動畫
+      animateNumbers(result.start, result.end, winner, () => {
+        // 動畫結束 → 記錄 & 更新 UI
+        state.drawnNumbers.push(winner);
+        displayEl.classList.add('pop');
+        spawnParticles();
+        addDrawnCard(winner);
+        updateRemaining();
+        state.isDrawing = false;
+        drawBtn.disabled = false;
+      });
+    }
+
+    // ===== 數字跳動減速動畫 =====
+    function animateNumbers(start, end, winner, onComplete) {
+      const totalDuration = 3000; // 總時長 3 秒
+      const totalSteps = 40;     // 總跳動次數
+      let step = 0;
+
+      function tick() {
+        if (step >= totalSteps) {
+          displayEl.textContent = winner;
+          onComplete();
+          return;
+        }
+
+        // 使用 easeOutQuart 讓間隔越來越長（減速效果）
+        const progress = step / totalSteps;
+        const eased = 1 - Math.pow(1 - progress, 4);
+        const delay = 30 + eased * (totalDuration / totalSteps * 3);
+
+        // 在最後幾步顯示接近中獎號碼的數字
+        let num;
+        if (step >= totalSteps - 3) {
+          // 最後 3 步：在中獎號碼附近跳動
+          const offset = (totalSteps - step) * (Math.random() > 0.5 ? 1 : -1);
+          num = Math.max(start, Math.min(end, winner + offset));
+        } else {
+          num = Math.floor(Math.random() * (end - start + 1)) + start;
+        }
+
+        displayEl.textContent = num;
+
+        // 跳動時微晃效果
+        const shake = (1 - progress) * 5;
+        displayEl.style.transform = `translate(${(Math.random() - 0.5) * shake}px, ${(Math.random() - 0.5) * shake}px)`;
+
+        step++;
+        setTimeout(tick, delay);
+      }
+
+      tick();
+    }
+
+    // ===== 粒子特效 =====
+    function spawnParticles() {
+      const emojis = ['🌟', '✨', '🎉', '🎊', '💫', '⭐', '🏆', '🥇', '🎆', '🔥'];
+      const rect = displayEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+
+      for (let i = 0; i < 30; i++) {
+        const el = document.createElement('div');
+        el.className = 'particle';
+        el.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+
+        const angle = (Math.PI * 2 * i) / 30 + (Math.random() - 0.5) * 0.5;
+        const distance = 150 + Math.random() * 300;
+        const tx = Math.cos(angle) * distance;
+        const ty = Math.sin(angle) * distance - 100; // 稍微向上偏移
+        const rot = (Math.random() - 0.5) * 720;
+        const dur = 1 + Math.random() * 1.5;
+
+        el.style.left = cx + 'px';
+        el.style.top = cy + 'px';
+        el.style.setProperty('--tx', tx + 'px');
+        el.style.setProperty('--ty', ty + 'px');
+        el.style.setProperty('--rot', rot + 'deg');
+        el.style.setProperty('--fly-dur', dur + 's');
+        el.style.fontSize = (1 + Math.random() * 1.5) + 'rem';
+        el.style.animationDelay = Math.random() * 0.3 + 's';
+
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), (dur + 0.3) * 1000);
+      }
+    }
+
+    // ===== 新增已抽號碼卡片 =====
+    function addDrawnCard(num) {
+      if (emptyHintEl) emptyHintEl.style.display = 'none';
+
+      const card = document.createElement('div');
+      card.className = 'drawn-card bg-gradient-to-br from-amber-500/20 to-yellow-600/10 border border-amber-400/30 rounded-lg px-4 py-2 text-amber-300 font-bold text-lg';
+      card.textContent = num;
+      drawnListEl.appendChild(card);
+    }
+
+    // ===== 重置 =====
+    function resetAll() {
+      state.drawnNumbers = [];
+      displayEl.textContent = '?';
+      displayEl.classList.remove('pop');
+      displayEl.style.transform = '';
+      errorMsgEl.textContent = '';
+      drawnListEl.innerHTML = '<span class="text-white/20 text-sm" id="empty-hint">尚未抽出任何號碼</span>';
+      updateRemaining();
+    }
+  </script>
+</body>
+</html>
